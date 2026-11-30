@@ -87,4 +87,62 @@ describe("OpenAISTT", () => {
       }),
     );
   });
+
+  test("audio arriving while a transcription is in flight is kept for the next commit", async () => {
+    let releaseFirst: () => void = () => {};
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const wavByteLengths: number[] = [];
+    transcriptionsCreateMock.mockImplementation(
+      async (request: { file: NodeJS.ReadableStream }) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request.file as AsyncIterable<Buffer>) {
+          chunks.push(chunk);
+        }
+        wavByteLengths.push(Buffer.concat(chunks).length);
+        if (wavByteLengths.length === 1) {
+          await firstGate;
+        }
+        return { text: "hola" };
+      },
+    );
+
+    const provider = new OpenAISTT(
+      { apiKey: "sk-test", model: "whisper-1" },
+      pino({ level: "silent" }),
+    );
+    const session = provider.createSession({
+      logger: pino({ level: "silent" }),
+      language: "es",
+    });
+
+    const transcripts: string[] = [];
+    const secondFinal = new Promise<void>((resolve, reject) => {
+      session.on("transcript", (event) => {
+        if (event.isFinal) {
+          transcripts.push(event.transcript);
+          if (transcripts.length === 2) {
+            resolve();
+          }
+        }
+      });
+      session.on("error", (error) => {
+        reject(error instanceof Error ? error : new Error(String(error)));
+      });
+    });
+
+    await session.connect();
+    session.appendPcm16(Buffer.alloc(3200, 1));
+    session.commit();
+    // Simulates the dictation continuing while the (seconds-long) transcription is awaited.
+    session.appendPcm16(Buffer.alloc(3200, 2));
+    releaseFirst();
+    session.commit();
+
+    await secondFinal;
+    expect(transcriptionsCreateMock).toHaveBeenCalledTimes(2);
+    // 44-byte WAV header + the audio that arrived during the wait, which used to be dropped.
+    expect(wavByteLengths[1]).toBe(44 + 3200);
+  });
 });
