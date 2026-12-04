@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useRef, useState, type ReactElement } from "react";
-import { Pressable, Text, View, type PressableStateCallbackType } from "react-native";
+import { Text, View, type PressableStateCallbackType } from "react-native";
 import { ChevronDown, Folder } from "lucide-react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { Theme } from "@/styles/theme";
 import { Combobox } from "@/components/ui/combobox";
+import { PressHighlight } from "@/components/ui/press-highlight";
 import type { ScheduleWorkspaceOption } from "@/schedules/schedule-project-targets";
 
 const ThemedFolder = withUnistyles(Folder);
@@ -44,10 +45,9 @@ export function WorkspaceFilter({
   );
 
   const triggerStyle = useCallback(
-    ({ pressed, hovered = false }: PressableStateCallbackType & { hovered?: boolean }) => [
+    ({ hovered = false }: PressableStateCallbackType & { hovered?: boolean }) => [
       styles.filterTrigger,
       Boolean(hovered) && styles.filterTriggerHovered,
-      pressed && styles.filterTriggerPressed,
     ],
     [],
   );
@@ -65,9 +65,10 @@ export function WorkspaceFilter({
       desktopPlacement="bottom-start"
     >
       <View ref={anchorRef} collapsable={false} style={styles.filterTriggerWrap}>
-        <Pressable
+        <PressHighlight
           onPress={handleOpen}
           style={triggerStyle}
+          highlightStyle={styles.filterTriggerPressed}
           testID={triggerTestID}
           accessibilityRole="button"
           accessibilityLabel={`Filter: ${selectedLabel}`}
@@ -77,7 +78,7 @@ export function WorkspaceFilter({
             {selectedLabel}
           </Text>
           <ThemedChevronDown size={14} uniProps={mutedColorMapping} />
-        </Pressable>
+        </PressHighlight>
       </View>
     </Combobox>
   );
