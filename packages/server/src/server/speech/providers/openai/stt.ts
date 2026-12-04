@@ -124,11 +124,15 @@ export class OpenAISTT implements SpeechToTextProvider {
 
         const committedId = segmentId;
         const prev = previousSegmentId;
+        // Take the buffer now: audio arriving during the (seconds-long) transcription
+        // belongs to the next segment — resetting it after the await loses it.
+        const committed = pcm16;
+        pcm16 = Buffer.alloc(0);
         emitter.emit("committed", { segmentId: committedId, previousSegmentId: prev });
 
         void (async () => {
           try {
-            if (pcm16.length === 0) {
+            if (committed.length === 0) {
               emitter.emit("transcript", {
                 segmentId: committedId,
                 transcript: "",
@@ -139,7 +143,7 @@ export class OpenAISTT implements SpeechToTextProvider {
               return;
             }
 
-            const wav = convertPCMToWavBuffer(pcm16);
+            const wav = convertPCMToWavBuffer(committed);
             const result = await transcribeAudio(
               wav,
               "audio/wav",
@@ -162,7 +166,6 @@ export class OpenAISTT implements SpeechToTextProvider {
           } finally {
             previousSegmentId = committedId;
             segmentId = v4();
-            pcm16 = Buffer.alloc(0);
           }
         })();
       },
